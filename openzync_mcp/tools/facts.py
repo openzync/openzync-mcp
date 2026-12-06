@@ -8,8 +8,11 @@ their temporal validity and invalidation lineage.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastmcp import Context
+from openzync.models.facts import FactTriple
+from pydantic import Field
 
 from openzync_mcp.server import get_client, mcp
 from openzync_mcp.tools._log import log_error, log_invoke, log_success
@@ -43,39 +46,23 @@ async def add_fact(
     ctx: Context,
     # ⚠️ BREAKING: project_id parameter removed — the SDK resolves the
     # project from the API key; the param was never used.
-    facts: list[dict],
+    facts: Annotated[list[FactTriple], Field(min_length=1, max_length=500)],
     session_id: str,
 ) -> str:
     """Add business fact triples to your project's knowledge graph.
 
-    Each fact must be a triple with ``subject``, ``predicate``, and
-    ``object`` keys.  Maximum 500 triples per call.
+    Each fact is a typed ``FactTriple`` (subject, predicate, object, plus
+    optional content and confidence). Pydantic enforces 1–500 triples, the
+    required fields, and the 0.0–1.0 confidence range at the tool boundary.
 
     Args:
-        facts: List of fact dicts, each with ``subject`` (str),
-            ``predicate`` (str), ``object`` (str), and optional
-            ``confidence`` (float, default 1.0).
+        facts: ``FactTriple`` objects to ingest.
         session_id: Session external ID — required, the fact triples are
             attributed to an existing session.
 
     Returns:
         A confirmation message with accepted count and job ID.
     """
-    if not facts:
-        raise ValueError("At least one fact is required.")
-    if len(facts) > 500:
-        raise ValueError("Maximum 500 facts per call.")
-
-    # Validate each fact has required keys
-    for i, fact in enumerate(facts):
-        if not isinstance(fact, dict):
-            raise ValueError(f"Fact at index {i} must be a dict, got {type(fact).__name__}.")
-        missing = {"subject", "predicate", "object"} - set(fact.keys())
-        if missing:
-            raise ValueError(
-                f"Fact at index {i} is missing required key(s): {', '.join(sorted(missing))}."
-            )
-
     start = log_invoke(
         "add_fact",
         " fact_count=%d session_id=%s",

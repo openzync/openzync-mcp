@@ -29,11 +29,11 @@ flowchart LR
 
 | Tool | What it does |
 |---|---|
-| `add_memory` | Add messages to your project's memory |
+| `add_memory` | Ingest typed `Message` objects; auto-creates the session |
 | `get_context` | Assemble a context block from a natural-language query |
 | `search_memory` | Hybrid search across your project's memory |
 | `delete_memory` | Delete all project memory (soft, confirm-gated) |
-| `add_fact` | Add subject → predicate → object triples |
+| `add_fact` | Add typed `FactTriple` subject → predicate → object triples |
 | `list_facts` | List facts currently valid in the graph |
 | `get_fact_history` | A fact plus its invalidation lineage, newest first |
 | `retract_fact` | Retract a fact without deleting its history |

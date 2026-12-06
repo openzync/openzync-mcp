@@ -11,8 +11,12 @@ from __future__ import annotations
 import logging
 import os
 import uuid
+from typing import Annotated
 
 from fastmcp import Context
+from openzync._errors import ConflictError
+from openzync.models.memory import Message
+from pydantic import Field
 
 from openzync_mcp.server import get_client, mcp
 from openzync_mcp.tools._log import log_error, log_invoke, log_success
@@ -38,9 +42,10 @@ async def add_memory(
     ctx: Context,
     # ⚠️ BREAKING: project_id parameter removed — the SDK resolves the
     # project from the API key; the param was never used.
-    messages: list[dict],
+    messages: Annotated[list[Message], Field(min_length=1, max_length=1000)],
     session_id: str,
     idempotency_key: str | None = None,
+    create_session: bool = True,
 ) -> str:
     """Add messages to your project's memory.
 
@@ -50,25 +55,24 @@ async def add_memory(
     project is resolved from the API key.
 
     Args:
-        messages: List of message objects, each with ``role``
-            (``"user"`` | ``"assistant"`` | ``"system"`` | ``"tool"``)
-            and ``content`` (message body text).  At least 1 message
-            required, maximum 1000.
-        session_id: Session external ID — required, all ingestion targets
-            an existing session.
+        messages: Typed ``Message`` objects (role, content, and optional
+            created_at, metadata, blobs). Pydantic enforces 1–1000 items,
+            the role pattern, and the content length at the tool boundary.
+        session_id: Session external ID — the session is created on demand
+            unless ``create_session`` is False.
         idempotency_key: Optional key for safe caller-level retries — pass
             the same key when retrying a timed-out or ambiguous call. When
             omitted a fresh key is generated per call: transport retries of
             this call reuse it, but a new tool call is a new episode.
+        create_session: Create the session before ingest (default True). A
+            409 conflict means it already exists and ingestion proceeds;
+            any other session-creation error propagates. Set False when the
+            caller manages sessions itself.
 
     Returns:
-        A confirmation message with the job ID and episode count.
+        A confirmation message with the job ID and episode count, plus an
+        explicit note when this call created the session.
     """
-    if not messages:
-        raise ValueError("At least one message is required.")
-    if len(messages) > 1000:
-        raise ValueError("Maximum 1000 messages per call.")
-
     start = log_invoke(
         "add_memory",
         " message_count=%d session_id=%s",
@@ -78,6 +82,16 @@ async def add_memory(
 
     client = get_client(ctx)
     try:
+        session_created = False
+        if create_session:
+            try:
+                await client.sessions.create(external_id=session_id)
+                session_created = True
+            except ConflictError:
+                # 409 means the session already exists — idempotent. Other
+                # session-creation errors propagate to the handler below.
+                pass
+
         # One key per call, reused across this call's transport retries —
         # pass idempotency_key explicitly to dedupe caller-level retries.
         new_uuid = getattr(uuid, "uuid7", None) or uuid.uuid4
@@ -97,6 +111,8 @@ async def add_memory(
         result = (
             f"Memory recorded. {response.episode_count} messages ingested (job: {response.job_id})."
         )
+        if session_created:
+            result += f" New session created: {session_id}."
         if getattr(response, "degraded", False):
             reason = getattr(response, "degrade_reason", None) or "unknown"
             logger.warning(
