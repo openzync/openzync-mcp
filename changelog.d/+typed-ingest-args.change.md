@@ -1,0 +1,1 @@
+Use the SDK's typed Pydantic models at the tool boundary: `add_memory` accepts `Message` objects (1–1000) and `add_fact` accepts `FactTriple` objects (1–500), replacing manual validation. `add_memory` now creates the session on demand (`create_session=True` by default; a 409 means it already exists) and states explicitly when it created one.
