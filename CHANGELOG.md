@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 <!-- towncrier release notes start -->
 
+## [1.1.0] - 2026-12-06
+
+### Fixed
+
+- Log only the query length in search_memory invocations, never the raw query text. (+search-query-length)
+- Fixed search_memory dropping result lines by slicing the per-type limit to the total limit; all server lines are now returned. (+search-slice)
+- Fix `get_user_graph` to honor `limit` by breaking pagination, closing the async client, and truncating buffered facts; fix `search_memory` crash when a fact has a null score by treating it as zero in ranking and sort. (+user-graph-limit)
+### Changed
+
+- Logged the winning claim's `job_id` on ingest `409` conflicts in `add_memory`, so operators can trace the duplicate-claim winner from tool logs. (+conflict-job-id-log)
+- Harden the runtime image with an explicit `COPY` allowlist (`pyproject.toml`, `README.md`, `openzync_mcp/`) instead of `COPY . .`, so `.env` secrets, `.venv`, or `.git` can never bake into the image even if `.dockerignore` regresses (`.env` stays git-ignored and docker-ignored). Move the `--cov-fail-under=80` gate from `make test-coverage` into `pyproject.toml` pytest `addopts` so every `pytest` run — local and CI — enforces it. (+dockerfile-allowlist-coverage-gate)
+- Add a real `GET /health` liveness route (Starlette `custom_route`, excluded from the MCP schema) and switch the Docker `HEALTHCHECK` from a TCP connect to that endpoint, so orchestrator probes verify the process serves HTTP instead of just an open port. (+health-route)
+- Warned loudly on degraded ingest in `add_memory`: the tool now logs `mcp.tool.degraded` with the job id and reason and appends the degradation warning to the result message, instead of reporting success silently. (+ingest-degraded-warning)
+- Returned an explicit partial-wipe message from `delete_memory` (with an `mcp.tool.partial_wipe` warning log, redacting the confirm value) when the S3 blob sweep partially failed, instead of reporting full success. (+partial-wipe-message)
+- Consolidated per-tool log formatting into one shared helper; no behaviour change. (+tool-log-helper)
+- Use the SDK's typed Pydantic models at the tool boundary: `add_memory` accepts `Message` objects (1–1000) and `add_fact` accepts `FactTriple` objects (1–500), replacing manual validation. `add_memory` now creates the session on demand (`create_session=True` by default; a 409 means it already exists) and states explicitly when it created one. (+typed-ingest-args)
 ## [1.0.0] - 2026-10-22
 
 ### Breaking Changes

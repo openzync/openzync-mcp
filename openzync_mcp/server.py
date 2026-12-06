@@ -117,7 +117,7 @@ mcp = FastMCP(
         "facts, manage facts, explore the knowledge graph, and manage "
         "sessions."
     ),
-    version="1.0.0b2",
+    version="1.1.0",
     lifespan=openzync_lifespan,
 )
 
